@@ -9,6 +9,17 @@ To update |kitty|, :doc:`follow the instructions <binary>`.
 Recent major new features
 ---------------------------
 
+Local macOS build signing
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Add ``make local-install`` to build and sign through Nix, stage and verify a
+clean app copy, and replace a stopped local installation while retaining a
+backup of the previous app.
+
+Support optional local signing with ``make app SIGN_IDENTITY="certificate name"``
+and re-signing existing bundles with ``make sign-app``. Nested code is signed
+inside-out and the resulting app signature is verified.
+
 Docked windows [0.50]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 

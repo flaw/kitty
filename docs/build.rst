@@ -156,6 +156,55 @@ make them available in the newly spawned shell.
 Then proceed with ``make`` or ``make app`` according to the platform specific
 instructions above.
 
+Signing a local macOS app
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+To sign a packaged app with a code-signing certificate already present in your
+login keychain, provide its name or hash when building::
+
+    nix-shell shell.nix --run 'make app SIGN_IDENTITY="Kitty Local Development"'
+
+You can list available identities with ``security find-identity -v -p codesigning``.
+To sign an already built ``kitty.app`` without rebuilding::
+
+    nix-shell shell.nix --run 'make sign-app SIGN_IDENTITY="Kitty Local Development"'
+
+This fork defaults to ``SIGN_IDENTITY="Kitty Local Development"``, so
+``nix-shell shell.nix --run 'make app'`` builds and signs with that certificate.
+Use ``SIGN_IDENTITY=-`` for ad-hoc signing without a certificate, or
+``SIGN_IDENTITY=`` to skip signing. The signing helper signs
+Mach-O files and nested bundles inside-out, then verifies the app's signature.
+It does not follow symlinks into external dependencies, alter keychain trust,
+enable hardened runtime or sandboxing, or notarize the app. A self-signed
+certificate is for local use, not equivalent to a Developer ID distribution
+signature. Re-sign after changing any files in the app bundle.
+
+Installing a local macOS build
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+From the checkout, run::
+
+    make local-install
+
+This enters ``shell.nix`` automatically, builds kitty and its documentation,
+then runs ``make app`` with signing enabled and installs into
+``/Applications/Kitty-Custom.app``. No dependencies are installed outside Nix.
+Quit the destination app and its quick-access panels first; the installer
+refuses to replace a running app. If you are using that kitty, run the command
+from Terminal.app instead.
+
+To choose another location::
+
+    KITTY_INSTALL_DEST="$HOME/Applications/Kitty-Custom.app" make local-install
+
+Or invoke ``./local-install.sh /absolute/path/Kitty-Custom.app`` directly.
+``SIGN_IDENTITY`` overrides the signing identity as with ``make app``; an empty
+value skips signing. The installer copies into a fresh staging directory with
+``ditto``, verifies the signature, and replaces the destination without merging
+old bundle contents. An existing app is retained as a timestamped sibling backup;
+remove old backups manually once satisfied. The installer does not launch the
+app, alter kitty configuration, uninstall Homebrew packages, or use ``sudo``.
+
 .. _packagers:
 
 Notes for Linux/macOS packagers
