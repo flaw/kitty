@@ -132,6 +132,7 @@ from .utils import (
     sanitize_title,
     sanitize_url_for_display_to_user,
     shlex_split,
+    window_border_width_in_pixels,
 )
 
 MatchPatternType = Union[Pattern[str], tuple[Pattern[str], Optional[Pattern[str]]]]
@@ -1024,12 +1025,7 @@ class Window:
             self.update_effective_padding()
 
     def effective_border(self) -> int:
-        val, unit = get_options().window_border_width
-        if unit == 'pt':
-            val = max(1 if val > 0 else 0, pt_to_px(val, self.os_window_id))
-        else:
-            val = round(val)
-        return int(val)
+        return window_border_width_in_pixels(self.os_window_id)
 
     def apply_options(self, is_active: bool) -> None:
         self.update_effective_padding()

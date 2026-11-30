@@ -221,6 +221,7 @@ class TestSessions(BaseTest):
                 all_windows=windows,
                 window_id_map={w.id: w for w in windows},
                 show_error=Mock(),
+                show_toast=Mock(),
             )
             self.ae(boss.active_session, 'work')
             self.ae([w.effective_session_name for w in windows], ['work', 'work', 'elsewhere', ''])
@@ -320,7 +321,7 @@ class TestSessions(BaseTest):
             tab.serialize_state_as_session = partial(Tab.serialize_state_as_session, cast(Tab, tab))
             tm = SimpleNamespace(tabs=[tab], active_tab=tab, wm_class=literal, wm_name=literal, os_window_docks=(), os_window_floats=())
             tm.serialize_state_as_session = partial(TabManager.serialize_state_as_session, cast(TabManager, tm))
-            boss = SimpleNamespace(os_window_map={1: tm})
+            boss = SimpleNamespace(os_window_map={1: tm}, show_toast=Mock())
             boss.serialize_state_as_session = partial(Boss.serialize_state_as_session, cast(Boss, boss))
             logo_path = str(base / (literal + '.png'))
             filename = 'test.kitty-session'

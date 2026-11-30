@@ -78,6 +78,15 @@ class Flag:
 disallow_expand_vars = Flag(False)
 
 
+def window_border_width_in_pixels(os_window_id: int) -> int:
+    from .fast_data_types import pt_to_px
+
+    width, unit = get_options().window_border_width
+    if width <= 0:
+        return 0
+    return max(1, pt_to_px(width, os_window_id)) if unit == 'pt' else round(width)
+
+
 def expandvars(val: str, env: Mapping[str, str] = {}, fallback_to_os_env: bool = True) -> str:
     """
     Expand $VAR and ${VAR} Use $$ for a literal $

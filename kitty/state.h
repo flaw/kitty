@@ -670,6 +670,14 @@ typedef struct OSWindow {
     unsigned keep_rendering_till_swap;
     WindowRenderData tab_bar_render_data;
     struct {
+        PyObject *text;
+        WindowRenderData render_data;
+        FONTS_DATA_HANDLE fonts_data;
+        monotonic_t expires_at;
+        unsigned int border_width;
+        bool is_error, needs_render;
+    } toast;
+    struct {
         color_type left, right;
     } tab_bar_edge_color;
     bool tab_bar_data_updated;
@@ -921,6 +929,7 @@ void bind_shader_globals_to_current_context(void);
 void upload_gamma_lut(void);
 bool send_cell_data_to_gpu(ssize_t, Screen *, OSWindow *);
 void draw_cells(const WindowRenderData *, OSWindow *, bool, bool, bool, Window *, const Window *, monotonic_t);
+void draw_toast(OSWindow *, monotonic_t);
 bool update_cursor_trail(CursorTrail *ct, Window *w, monotonic_t now, OSWindow *os_window);
 void send_image_to_gpu(gpu_texture_t *, const void *, int32_t, int32_t, bool, bool, bool, RepeatStrategy);
 void send_indexed_image_to_gpu(gpu_texture_t *, const void *, int32_t, int32_t, unsigned, bool);

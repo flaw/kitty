@@ -652,6 +652,9 @@ def update_window_title(os_window_id: int, tab_id: int, window_id: int, title: s
 def update_window_visibility(os_window_id: int, tab_id: int, window_id: int, visible: bool) -> None:
     pass
 
+def set_os_window_toast(os_window_id: int, text: str, duration: float, is_error: bool, border_width: int) -> None:
+    pass
+
 def sync_os_window_title(os_window_id: int) -> None:
     pass
 

@@ -854,7 +854,7 @@ parse_input(ChildMonitor *self) {
         if (!scratch[i].needs_removal && do_parse(self, scratch[i].screen, now, false)) input_read = true;
         DECREF_CHILD(scratch[i]);
     }
-    if (reload_config_called) { call_boss(load_config_file, NULL); }
+    if (reload_config_called) { call_boss(auto_reload_config_file, NULL); }
     return input_read;
 }
 
@@ -1379,6 +1379,7 @@ render_prepared_os_window(
     }
     if (!drew_base_rounded_borders) draw_rounded_borders(br, 0, br->num_base_rects, BORDER_ARGS, NULL);
     if (!drew_cursor_trail) draw_cursor_trail_if_needed(tab, active_window);
+    draw_toast(os_window, now);
 #undef BORDER_ARGS
     setup_os_window_for_rendering(os_window, tab, active_window, false, now);
     if (global_state.thumbnail_callback.os_window == os_window->id) thumbnail_callback(os_window);
@@ -1456,6 +1457,13 @@ render_os_window(OSWindow *w, monotonic_t now, bool scan_for_animated_images, bo
             w->software_rendering_banner.done = true;
             needs_render = true;
         } else set_maximum_wait(expires_at - now);
+    }
+    if (w->toast.text) {
+        if (now >= w->toast.expires_at) {
+            Py_CLEAR(w->toast.text);
+            Py_CLEAR(w->toast.render_data.screen);
+            needs_render = true;
+        } else set_maximum_wait(w->toast.expires_at - now);
     }
     if (needs_render) render_prepared_os_window(w, active_window_id, active_window_bg, num_visible_windows, all_windows_have_same_bg, now);
     if (w->is_focused) change_menubar_title(w->window_title);

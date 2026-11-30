@@ -18,6 +18,9 @@
 #include "window_logo.h"
 #include "srgb_gamma.h"
 #include "state.h"
+#include "wcswidth.h"
+
+extern PyTypeObject Screen_Type;
 
 enum {
     CELL_PROGRAM,
@@ -2577,14 +2580,14 @@ draw_cells(
     // opacity and fading is based only on whether the current window is active.
     const float inactive_text_alpha = fabsf(OPT(inactive_text_alpha));
     const bool use_active_window_only = OPT(inactive_text_alpha) < 0.f;
-    float current_inactive_text_alpha =
-        use_active_window_only
-            ? (is_tab_bar || is_active_window ? 1.0f : inactive_text_alpha)
-            : (is_tab_bar || (!is_single_window && is_active_window) || (is_single_window && screen->cursor_render_info.is_focused) ? 1.0f
-                                                                                                                                    : inactive_text_alpha);
-    // The title bar of a floating window is part of it, so uses its opacity
+    const bool is_toast = srd == &os_window->toast.render_data;
+    const bool always_active_text = is_tab_bar || is_toast;
+    const bool has_active_text = use_active_window_only || !is_single_window ? is_active_window : screen->cursor_render_info.is_focused;
+    const float current_inactive_text_alpha = always_active_text || has_active_text ? 1.f : inactive_text_alpha;
+    // The title bar of a floating window is part of it, so uses its opacity.
+    // The toast has no window but needs its own opaque background.
     const Window *floating_window = window && window->float_z ? window : (title_bar_of && title_bar_of->float_z ? title_bar_of : NULL);
-    const float bg_alpha = window_background_alpha(os_window, floating_window);
+    const float bg_alpha = is_toast ? 1.f : window_background_alpha(os_window, floating_window);
 
     color_type default_bg = cell_update_uniform_block(
         srd->vao_idx, screen, uniform_buffer, color_table_buffer, &screen->cursor_render_info, os_window, current_inactive_text_alpha, bg_alpha);
@@ -2610,9 +2613,9 @@ draw_cells(
         .grd = grman_render_data(grman),
         .window_logo = wl,
         .inactive_text_alpha = current_inactive_text_alpha,
-        // Floating windows are drawn over other windows, so they draw their
-        // own background rather than letting the background image show through
-        .has_background_image = has_bgimage(os_window) && !floating_window,
+        // Surfaces drawn over other windows draw their own background rather
+        // than letting the OS window background image show through.
+        .has_background_image = !is_toast && !floating_window && has_bgimage(os_window),
         .background_color = default_bg,
         .bg_alpha = bg_alpha,
         .now = now,
@@ -2640,6 +2643,72 @@ draw_cells(
         draw_window_padding(
             &ui, title_bar_of->size_mismatch_padding.left, 0, title_bar_of->size_mismatch_padding.right, 0, srd->vao_idx, !ui.os_window->needs_layers);
     }
+}
+
+void
+draw_toast(OSWindow *os_window, monotonic_t now) {
+    if (!os_window->toast.text || !os_window->fonts_data) return;
+    Region central, tab_bar;
+    os_window_regions(os_window, &central, &tab_bar);
+    const unsigned cw = os_window->fonts_data->fcm.cell_width, ch = os_window->fonts_data->fcm.cell_height;
+    if (!cw || !ch || central.right <= central.left || central.bottom <= central.top) return;
+    const unsigned width = central.right - central.left, height = central.bottom - central.top;
+    const unsigned border = os_window->toast.border_width, margin = cw, padding_y = MAX(2u, ch / 4);
+    if (border >= MIN(width, height) / 2 || width <= 2 * (margin + border) || height < ch + 2 * (margin + border + padding_y)) return;
+    const int max_columns = MIN(80u, (width - 2 * (margin + border)) / cw);
+    if (max_columns < 3) return;
+
+    // Use a terminal Screen for the usual cell metrics, shaping and fallback
+    // fonts, without creating a terminal window or handling any input.
+    char_type text[502] = {' '};
+    size_t count = 1;
+    int columns = 0;
+    WCSState wcstate;
+    initialize_wcs_state(&wcstate);
+    PyObject *message = os_window->toast.text;
+    const Py_ssize_t length = PyUnicode_GET_LENGTH(message);
+    for (Py_ssize_t i = 0; i < length && count < arraysz(text) - 1; i++) {
+        char_type cp = PyUnicode_READ_CHAR(message, i);
+        int delta = wcswidth_step(&wcstate, cp);
+        if (columns + delta > max_columns - 2) break;
+        columns = MAX(0, columns + delta);
+        text[count++] = cp;
+    }
+    text[count++] = ' ';
+    columns += 2;
+
+    WindowRenderData *rd = &os_window->toast.render_data;
+    Screen *screen = rd->screen;
+    if (!screen || os_window->toast.needs_render || screen->columns != (unsigned)columns || screen->cell_size.width != cw || screen->cell_size.height != ch ||
+        os_window->toast.fonts_data != os_window->fonts_data) {
+        Screen *fresh = (Screen *)PyObject_CallFunction((PyObject *)&Screen_Type, "OIIIII", Py_None, 1u, (unsigned)columns, 0u, cw, ch);
+        if (!fresh) {
+            PyErr_Print();
+            return;
+        }
+        Py_XSETREF(rd->screen, fresh);
+        screen = fresh;
+        screen->modes.mDECTCEM = false;
+        screen->color_profile->configured.default_fg = (DynamicColor){.type = COLOR_IS_RGB, .rgb = OPT(foreground)};
+        screen->color_profile->configured.default_bg = (DynamicColor){.type = COLOR_IS_RGB, .rgb = OPT(background)};
+        screen->color_profile->dirty = true;
+        screen_draw_text(screen, text, count);
+        os_window->toast.needs_render = false;
+        os_window->toast.fonts_data = os_window->fonts_data;
+    }
+    if (rd->vao_idx < 0) rd->vao_idx = create_cell_vao();
+    const unsigned right = central.right - margin - border, top = central.top + margin + border + padding_y;
+    const unsigned cell_width = columns * cw;
+    rd->geometry = (WindowGeometry){.left = right - cell_width, .top = top, .right = right, .bottom = top + ch};
+    const Viewport rect = {rd->geometry.left - border, central.top + margin, cell_width + 2 * border, ch + 2 * (border + padding_y)};
+    const color_type border_color =
+        os_window->toast.is_error ? OPT(bell_border_color) : (OPT(active_border_color) >= 0 ? OPT(active_border_color) : OPT(foreground));
+    bind_vertex_array(rd->vao_idx);
+    if (!os_window->needs_layers) gpu_set_srgb_output(true);
+    draw_rounded_rect(rect, border, 0, border_color, OPT(background), 1.f, OPT(background), 1.f);
+    if (!os_window->needs_layers) gpu_set_srgb_output(false);
+    send_cell_data_to_gpu(rd->vao_idx, screen, os_window);
+    draw_cells(rd, os_window, false, false, false, NULL, NULL, now);
 }
 // }}}
 
